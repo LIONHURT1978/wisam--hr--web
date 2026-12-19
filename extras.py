@@ -94,6 +94,77 @@ def request_user():
     from flask import session
     return session.get("user","")
 
+
+with connect() as c:
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS career_actions(
+      id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, action_type TEXT NOT NULL,
+      action_date TEXT NOT NULL, old_title TEXT DEFAULT '', new_title TEXT DEFAULT '',
+      old_salary REAL DEFAULT 0, new_salary REAL DEFAULT 0, reason TEXT DEFAULT '',
+      FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS disciplinary_actions(
+      id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, action_type TEXT NOT NULL,
+      action_date TEXT NOT NULL, details TEXT DEFAULT '', decision TEXT DEFAULT '',
+      FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE CASCADE
+    );
+    """)
+
+@app.route("/api/career-actions", methods=["GET","POST"])
+def career_actions():
+    if not auth(): return jsonify(error="غير مصرح"),401
+    with connect() as c:
+        if request.method=="GET":
+            return jsonify([dict(r) for r in c.execute("""SELECT a.*,e.full_name,e.employee_no
+              FROM career_actions a JOIN employees e ON e.id=a.employee_id
+              ORDER BY a.action_date DESC,a.id DESC""")])
+        x=request.get_json(silent=True) or {}
+        try:
+            c.execute("""INSERT INTO career_actions(employee_id,action_type,action_date,old_title,new_title,old_salary,new_salary,reason)
+              VALUES(?,?,?,?,?,?,?,?)""",(int(x["employee_id"]),x["action_type"],x["action_date"],
+              x.get("old_title",""),x.get("new_title",""),float(x.get("old_salary") or 0),
+              float(x.get("new_salary") or 0),x.get("reason","")))
+            if x.get("new_title") or x.get("new_salary"):
+                c.execute("""UPDATE employees SET job_title=COALESCE(NULLIF(? ,''),job_title),
+                  salary=CASE WHEN ? IS NULL OR ?='' THEN salary ELSE ? END WHERE id=?""",
+                  (x.get("new_title",""),x.get("new_salary"),x.get("new_salary"),float(x.get("new_salary") or 0),int(x["employee_id"])))
+            return jsonify(ok=True),201
+        except (KeyError,ValueError,sqlite3.IntegrityError):
+            return jsonify(error="تحقق من بيانات الموظف وقرار الترفيع أو التغيير"),400
+
+@app.route("/api/disciplinary-actions", methods=["GET","POST"])
+def disciplinary_actions():
+    if not auth(): return jsonify(error="غير مصرح"),401
+    with connect() as c:
+        if request.method=="GET":
+            return jsonify([dict(r) for r in c.execute("""SELECT a.*,e.full_name,e.employee_no
+              FROM disciplinary_actions a JOIN employees e ON e.id=a.employee_id
+              ORDER BY a.action_date DESC,a.id DESC""")])
+        x=request.get_json(silent=True) or {}
+        try:
+            c.execute("""INSERT INTO disciplinary_actions(employee_id,action_type,action_date,details,decision)
+              VALUES(?,?,?,?,?)""",(int(x["employee_id"]),x["action_type"],x["action_date"],x.get("details",""),x.get("decision","")))
+            return jsonify(ok=True),201
+        except (KeyError,ValueError,sqlite3.IntegrityError):
+            return jsonify(error="تحقق من بيانات الموظف والإجراء"),400
+
+@app.put("/api/employees/<int:employee_id>")
+def update_employee(employee_id):
+    if not auth(): return jsonify(error="غير مصرح"),401
+    x=request.get_json(silent=True) or {}
+    allowed=("full_name","phone","email","department_id","job_title","hire_date","status","salary")
+    fields=[k for k in allowed if k in x]
+    if not fields: return jsonify(error="لا توجد بيانات لتحديثها"),400
+    values=[(x[k] or None) if k=="department_id" else x[k] for k in fields]
+    sql="UPDATE employees SET "+",".join(k+"=?" for k in fields)+" WHERE id=?"
+    try:
+        with connect() as c:
+            cur=c.execute(sql,values+[employee_id])
+            if cur.rowcount==0: return jsonify(error="الموظف غير موجود"),404
+        return jsonify(ok=True)
+    except (sqlite3.IntegrityError,ValueError):
+        return jsonify(error="تعذر تحديث بيانات الموظف"),400
+
 @app.get("/api/reports/payroll.csv")
 def payroll_csv():
     if not auth(): return "غير مصرح",401
