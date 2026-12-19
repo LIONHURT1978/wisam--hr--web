@@ -75,6 +75,18 @@ if(p==='about')v.innerHTML='<div class="panel" style="display:flex;gap:22px;alig
 async function removeUser(id){if(confirm('هل تريد حذف هذا المستخدم؟')){try{await req('/api/users/'+id,{method:'DELETE'});show('users')}catch(x){alert(x.message)}}}
 async function addEmployee(){let v=document.querySelector('#view');v.innerHTML='<div class="panel"><h3>إضافة موظف</h3><form id="emp" class="form">'+field('رقم الموظف','employee_no')+field('الاسم الكامل','full_name')+field('الهاتف','phone')+field('البريد الإلكتروني','email')+field('العنوان الوظيفي','job_title')+field('تاريخ التعيين','hire_date','date')+field('الراتب','salary','number')+'<label>القسم<select name="department_id"><option value="">بدون قسم</option></select></label><button>حفظ</button></form></div>';let d=await req('/api/departments');document.querySelector('[name=department_id]').innerHTML='<option value="">بدون قسم</option>'+d.map(x=>'<option value="'+x.id+'">'+x.name+'</option>').join('');document.querySelector('#emp').onsubmit=async e=>{e.preventDefault();try{await req('/api/employees',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});show('employees')}catch(x){alert(x.message)}}}
 async function delEmployee(id){if(confirm('تأكيد حذف الموظف؟')){await req('/api/employees/'+id,{method:'DELETE'});show('employees')}}
+// Display navigation/API errors inside the page instead of leaving a blank panel.
+const originalShow = show;
+show = async function(page) {
+  const panel = document.querySelector('#view');
+  try {
+    await originalShow(page);
+  } catch (error) {
+    console.error('WISAM HR page load failed:', page, error);
+    panel.innerHTML = '<div class="panel" style="border:1px solid #d9534f;color:#8b1e1e"><h3>تعذر فتح هذه الصفحة</h3><p></p><button onclick="show(\''+page+'\')">إعادة المحاولة</button></div>';
+    panel.querySelector('p').textContent = error && error.message ? error.message : 'حدث خطأ غير معروف أثناء تحميل البيانات.';
+  }
+};
 show('dashboard');
 </script>{% endif %}</body></html>"""
 @app.route("/login",methods=["GET","POST"])
