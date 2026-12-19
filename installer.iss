@@ -19,7 +19,6 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\WISAM HR.exe
 ArchitecturesInstallIn64BitMode=x64
-SetupIconFile=
 
 [Files]
 Source: "dist\WISAM HR\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
