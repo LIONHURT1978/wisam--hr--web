@@ -21,5 +21,17 @@ jobs:
           pip install -r requirements.txt
       - name: Compile Python files
         run: python -m py_compile app.py extras.py run.py tests/test_smoke.py
+      - name: Validate embedded JavaScript
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("app.py").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>([\\s\\S]*?)</script>", html)
+          if not scripts:
+              raise SystemExit("No embedded JavaScript blocks found")
+          Path("hr-inline.js").write_text("\\n".join(scripts), encoding="utf-8")
+          PY
+          node --check hr-inline.js
       - name: Run smoke tests
         run: python -m unittest discover -s tests -v
