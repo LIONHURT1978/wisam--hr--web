@@ -192,3 +192,85 @@ def attendance_csv():
     w.writerows([tuple(r) for r in rows])
     return Response("\\ufeff"+s.getvalue(),mimetype="text/csv; charset=utf-8",
       headers={"Content-Disposition":"attachment; filename=attendance.csv"})
+
+# Schema migrations and additional administration modules
+with connect() as c:
+    cols=[r["name"] for r in c.execute("PRAGMA table_info(users)")]
+    if "role" not in cols: c.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'hr'")
+    c.execute("UPDATE users SET role='admin' WHERE username='admin'")
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS service_events(
+      id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, event_type TEXT NOT NULL,
+      event_date TEXT NOT NULL, reference_no TEXT DEFAULT '', details TEXT DEFAULT '',
+      FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS employee_documents(
+      id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, document_type TEXT NOT NULL,
+      document_name TEXT NOT NULL, reference_no TEXT DEFAULT '', issue_date TEXT DEFAULT '',
+      expiry_date TEXT DEFAULT '', notes TEXT DEFAULT '',
+      FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE CASCADE
+    );
+    """)
+
+def is_admin():
+    from flask import session
+    return auth() and session.get("role")=="admin"
+
+@app.route("/api/users", methods=["GET","POST"])
+def users_admin():
+    if not is_admin(): return jsonify(error="هذه العملية متاحة للمدير فقط"),403
+    with connect() as c:
+        if request.method=="GET":
+            return jsonify([dict(r) for r in c.execute("SELECT id,username,role FROM users ORDER BY username")])
+        x=request.get_json(silent=True) or {}
+        username=(x.get("username") or "").strip(); password=x.get("password") or ""; role=x.get("role","hr")
+        if len(username)<3 or len(password)<10 or role not in ("admin","hr","viewer"):
+            return jsonify(error="اسم المستخدم 3 أحرف على الأقل، وكلمة المرور 10 أحرف، وصلاحية صحيحة مطلوبة"),400
+        try:
+            c.execute("INSERT INTO users(username,password,role) VALUES(?,?,?)",(username,generate_password_hash(password),role))
+            return jsonify(ok=True),201
+        except sqlite3.IntegrityError: return jsonify(error="اسم المستخدم مستخدم مسبقاً"),400
+
+@app.delete("/api/users/<int:user_id>")
+def delete_user_admin(user_id):
+    if not is_admin(): return jsonify(error="هذه العملية متاحة للمدير فقط"),403
+    from flask import session
+    with connect() as c:
+        target=c.execute("SELECT username FROM users WHERE id=?",(user_id,)).fetchone()
+        if not target: return jsonify(error="المستخدم غير موجود"),404
+        if target["username"]=="admin" or target["username"]==session.get("user"):
+            return jsonify(error="لا يمكن حذف حساب المدير الأساسي أو الحساب المستخدم حالياً"),400
+        c.execute("DELETE FROM users WHERE id=?",(user_id,))
+    return jsonify(ok=True)
+
+@app.route("/api/service-events", methods=["GET","POST"])
+def service_events():
+    if not auth(): return jsonify(error="غير مصرح"),401
+    with connect() as c:
+        if request.method=="GET":
+            return jsonify([dict(r) for r in c.execute("""SELECT s.*,e.full_name,e.employee_no FROM service_events s
+              JOIN employees e ON e.id=s.employee_id ORDER BY s.event_date DESC,s.id DESC""")])
+        x=request.get_json(silent=True) or {}
+        if not all(x.get(k) for k in ("employee_id","event_type","event_date")):
+            return jsonify(error="الموظف ونوع الإجراء والتاريخ مطلوبة"),400
+        try:
+            c.execute("INSERT INTO service_events(employee_id,event_type,event_date,reference_no,details) VALUES(?,?,?,?,?)",
+              (int(x["employee_id"]),x["event_type"],x["event_date"],x.get("reference_no",""),x.get("details","")))
+            return jsonify(ok=True),201
+        except (ValueError,sqlite3.IntegrityError): return jsonify(error="تعذر حفظ الإجراء؛ تحقق من رقم الموظف"),400
+
+@app.route("/api/employee-documents", methods=["GET","POST"])
+def employee_documents():
+    if not auth(): return jsonify(error="غير مصرح"),401
+    with connect() as c:
+        if request.method=="GET":
+            return jsonify([dict(r) for r in c.execute("""SELECT d.*,e.full_name,e.employee_no FROM employee_documents d
+              JOIN employees e ON e.id=d.employee_id ORDER BY d.id DESC""")])
+        x=request.get_json(silent=True) or {}
+        if not all(x.get(k) for k in ("employee_id","document_type","document_name")):
+            return jsonify(error="الموظف ونوع المستند واسمه مطلوبة"),400
+        try:
+            c.execute("""INSERT INTO employee_documents(employee_id,document_type,document_name,reference_no,issue_date,expiry_date,notes)
+              VALUES(?,?,?,?,?,?,?)""",(int(x["employee_id"]),x["document_type"],x["document_name"],x.get("reference_no",""),x.get("issue_date",""),x.get("expiry_date",""),x.get("notes","")))
+            return jsonify(ok=True),201
+        except (ValueError,sqlite3.IntegrityError): return jsonify(error="تعذر حفظ المستند؛ تحقق من الموظف"),400
