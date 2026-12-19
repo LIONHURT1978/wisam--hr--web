@@ -1,13 +1,18 @@
 from flask import Flask, request, jsonify, session, redirect, render_template_string
 from werkzeug.security import generate_password_hash, check_password_hash
 from pathlib import Path
-import sqlite3, os
-BASE=Path(__file__).resolve().parent
-DB=BASE/"data"/"wisam_hr.sqlite3"; DB.parent.mkdir(exist_ok=True)
+import sqlite3, os, sys
+BASE=Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+if getattr(sys, "frozen", False):
+ DATA_DIR=Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "WISAM HR" / "data"
+else:
+ DATA_DIR=BASE/"data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB=DATA_DIR/"wisam_hr.sqlite3"
 app=Flask(__name__)
 _secret=os.environ.get("WISAM_SECRET_KEY")
 if not _secret:
- _key_file=BASE/"data"/"session.key"
+ _key_file=DATA_DIR/"session.key"
  if not _key_file.exists():
   _key_file.write_text(os.urandom(48).hex(),encoding="utf-8")
  try: os.chmod(_key_file,0o600)
