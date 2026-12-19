@@ -1,5 +1,5 @@
 #define MyAppName "WISAM HR"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Wisam AbdulSattar Hussein"
 #define MyAppExeName "WISAM HR.exe"
 
