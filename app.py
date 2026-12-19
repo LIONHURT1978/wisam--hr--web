@@ -4,9 +4,36 @@ from pathlib import Path
 import sqlite3, os
 BASE=Path(__file__).resolve().parent
 DB=BASE/"data"/"wisam_hr.sqlite3"; DB.parent.mkdir(exist_ok=True)
-app=Flask(__name__); app.secret_key=os.environ.get("WISAM_SECRET_KEY","replace-this-secret")
+app=Flask(__name__)
+_secret=os.environ.get("WISAM_SECRET_KEY")
+if not _secret:
+ _key_file=BASE/"data"/"session.key"
+ if not _key_file.exists():
+  _key_file.write_text(os.urandom(48).hex(),encoding="utf-8")
+ try: os.chmod(_key_file,0o600)
+ except OSError: pass
+ _secret=_key_file.read_text(encoding="utf-8").strip()
+app.secret_key=_secret
+
 def connect():
- c=sqlite3.connect(DB); c.row_factory=sqlite3.Row; return c
+ c=sqlite3.connect(DB); c.row_factory=sqlite3.Row
+ c.execute("PRAGMA foreign_keys=ON")
+ return c
+
+@app.before_request
+def enforce_api_permissions():
+ if not request.path.startswith("/api/"):
+  return None
+ if not session.get("user"):
+  return jsonify(error="غير مصرح"),401
+ role=session.get("role","hr")
+ if role=="viewer" and request.method not in ("GET","HEAD","OPTIONS"):
+  return jsonify(error="حساب المشاهدة لا يملك صلاحية التعديل"),403
+ if role=="hr" and request.path.startswith("/api/users"):
+  return jsonify(error="إدارة المستخدمين متاحة للمدير فقط"),403
+ if role not in ("admin","hr","viewer"):
+  return jsonify(error="صلاحية الحساب غير معروفة"),403
+ return None
 with connect() as c:
  c.executescript("""
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,username TEXT UNIQUE,password TEXT NOT NULL);
