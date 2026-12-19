@@ -50,7 +50,7 @@ def login():
  if request.method=="GET": return render_template_string(HTML,logged=False)
  d=request.get_json(silent=True) or request.form
  with connect() as c:u=c.execute("SELECT * FROM users WHERE username=?",(d.get("username",""),)).fetchone()
- if u and check_password_hash(u["password"],d.get("password","")): session["user"]=u["username"]; session["role"]="admin" if u["username"]=="admin" else "hr"; return jsonify(ok=True)
+ if u and check_password_hash(u["password"],d.get("password","")): session["user"]=u["username"]; session["role"]=u["role"]; return jsonify(ok=True)
  return jsonify(error="بيانات الدخول غير صحيحة"),401
 @app.post("/logout")
 def logout(): session.clear(); return jsonify(ok=True)
