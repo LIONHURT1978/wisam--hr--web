@@ -99,6 +99,4 @@ def backup():
  if not auth():return "غير مصرح",401
  from flask import send_file
  return send_file(DB,as_attachment=True,download_name="wisam_hr_backup.sqlite3")
-import extras  # Register extended HR modules before starting the server
-
 if __name__=="__main__":app.run(host="0.0.0.0",port=int(os.environ.get("PORT",5000)))
