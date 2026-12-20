@@ -89,10 +89,22 @@ window.navigateHRPage = async function(page) {
 };
 // Use explicit event listeners instead of inline HTML handlers for reliable
 // navigation in both Edge WebView2 and regular browsers.
-document.querySelectorAll('[data-hr-page]').forEach(button => {
-  button.addEventListener('click', () => window.navigateHRPage(button.dataset.hrPage));
-});
-navigateHRPage('dashboard');
+// Capture navigation clicks at document level. This also works when
+// WebView2 re-creates or wraps elements after the initial page render.
+document.addEventListener('click', function(event) {
+  const button = event.target && event.target.closest
+    ? event.target.closest('[data-hr-page]') : null;
+  if (!button) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const page = button.getAttribute('data-hr-page');
+  if (page && typeof window.navigateHRPage === 'function') {
+    window.navigateHRPage(page);
+  }
+}, true);
+// Expose a diagnostic marker and show dashboard through the same public entry.
+window.WISAM_HR_NAV_READY = true;
+window.navigateHRPage('dashboard');
 </script>{% endif %}</body></html>"""
 @app.route("/login",methods=["GET","POST"])
 def login():
