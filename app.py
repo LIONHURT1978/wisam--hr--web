@@ -97,7 +97,8 @@ document.querySelectorAll('[data-hr-page]').forEach(function(link) {
 });
 // Expose a diagnostic marker and show dashboard through the same public entry.
 window.WISAM_HR_NAV_READY = true;
-const initialPage = new URLSearchParams(window.location.search).get('page') || 'dashboard';\nwindow.navigateHRPage(initialPage);
+const initialPage = new URLSearchParams(window.location.search).get('page') || 'dashboard';
+window.navigateHRPage(initialPage);
 </script>{% endif %}</body></html>"""
 @app.route("/login",methods=["GET","POST"])
 def login():
