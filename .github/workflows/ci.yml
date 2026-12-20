@@ -27,7 +27,7 @@ jobs:
           import re
           from pathlib import Path
           html = Path("app.py").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script>([\\s\\S]*?)</script>", html)
+          scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
           if not scripts:
               raise SystemExit("No embedded JavaScript blocks found")
           Path("hr-inline.js").write_text("\\n".join(scripts), encoding="utf-8")
